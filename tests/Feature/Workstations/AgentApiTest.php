@@ -105,6 +105,27 @@ class AgentApiTest extends WorkstationTestCase
         $this->postJson('/api/agent/checkin', ['workstation_id' => 'ws-001'], ['Authorization' => 'Bearer wst_wrong'])->assertStatus(401);
     }
 
+    public function test_used_or_expired_install_token_rekeys_only_its_own_warehouse_workstation(): void
+    {
+        $t = InstallToken::create(['token_hash' => AgentProtocol::hashToken('wsi_inst'), 'warehouse_code' => 'WH9',
+            'max_uses' => 1, 'expires_at' => now()->addHour()]);
+        $this->postJson('/api/agent/checkin', ['workstation_id' => 'ws-a'], ['X-API-Key' => 'wsi_inst'])->assertOk();
+        Workstation::where('workstation_id', 'ws-a')->update(['status' => 'approved']);
+        $this->postJson('/api/agent/checkin', ['workstation_id' => 'ws-a'], ['X-API-Key' => 'wsi_inst'])->assertOk()->assertJsonPath('status', 'approved');
+        $t->update(['expires_at' => now()->subDay()]);   // used up and expired
+
+        // restart: token lost, only the install token in .env -> new token, still approved
+        $new = $this->postJson('/api/agent/checkin', ['workstation_id' => 'ws-a'], ['X-API-Key' => 'wsi_inst'])
+            ->assertOk()->json('token');
+        $this->assertStringStartsWith('wst_', $new);
+        $this->assertSame('approved', Workstation::where('workstation_id', 'ws-a')->value('status'));
+
+        // but it cannot create a new workstation, nor re-key one in another warehouse
+        $this->postJson('/api/agent/checkin', ['workstation_id' => 'ws-new'], ['X-API-Key' => 'wsi_inst'])->assertStatus(401);
+        $this->approvedWithToken('ws-other', ['warehouse_code' => 'WH1']);
+        $this->postJson('/api/agent/checkin', ['workstation_id' => 'ws-other'], ['X-API-Key' => 'wsi_inst'])->assertStatus(401);
+    }
+
     public function test_agent_that_lost_its_token_gets_a_new_one_with_valid_key(): void
     {
         [, $old] = $this->approvedWithToken('ws-001');

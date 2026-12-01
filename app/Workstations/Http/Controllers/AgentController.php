@@ -56,6 +56,15 @@ class AgentController extends Controller
         // A known workstation with a token authenticates with Bearer; enrollment only matters before that.
         // Always evaluated: a valid enrollment key also lets an agent that lost its token get a new one.
         $enroll = $this->enrollment($this->enrollKey($r));
+        // The installer leaves the one-time install token in the agent's .env. After it is used up or expired it
+        // still re-keys the workstation that already exists in that token's warehouse (the agent keeps its
+        // token only in memory, so every restart needs this). It never creates a new workstation.
+        if (!$enroll['ok'] && $row && $row->warehouse_code && ($key = $this->enrollKey($r)) !== '') {
+            $t = InstallToken::where('token_hash', AgentProtocol::hashToken($key))->first();
+            if ($t && $t->warehouse_code === $row->warehouse_code) {
+                $enroll = ['ok' => true, 'token' => null];
+            }
+        }
 
         $res = AgentProtocol::decide($row ? $row->getAttributes() : null, $in, [
             'now' => now()->toDateTimeString(), 'request_ip' => $r->ip(),
