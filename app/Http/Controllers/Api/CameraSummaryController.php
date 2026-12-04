@@ -15,7 +15,7 @@ use Illuminate\Validation\Rule;
 /**
  * Fire / smoke / rodent counts from the FNS camera detection tables.
  *
- * GET /api/camera-summary/dashboard?from_date=&to_date=&warehouse=&source=all|1|02
+ * GET /api/camera-summary/dashboard?warehouse=&source=all|1|02   (always the last 24 hours)
  */
 class CameraSummaryController extends Controller
 {
@@ -26,12 +26,13 @@ class CameraSummaryController extends Controller
     public function dashboard(Request $request): JsonResponse
     {
         $v = $request->validate([
-            'from_date' => ['nullable', 'date'],
-            'to_date' => ['nullable', 'date', Rule::when($request->filled('from_date'), ['after_or_equal:from_date'])],
             'warehouse' => ['nullable', 'string', 'max:255'],
             'source' => ['nullable', Rule::in(['all', '1', '02'])],
         ]);
 
+        // Always the last 24 hours.
+        $to = now();
+        $from = $to->copy()->subDay();
         $source = $v['source'] ?? 'all';
         $tables = $source === 'all' ? array_values(self::TABLES) : [self::TABLES[$source]];
 
@@ -40,8 +41,7 @@ class CameraSummaryController extends Controller
             $q = $model::query()
                 ->select('warehouse_code', 'detection_type', DB::raw('COUNT(*) as c'))
                 ->whereIn('detection_type', self::TYPES)
-                ->when($v['from_date'] ?? null, fn ($q, $d) => $q->whereDate('detected_at', '>=', $d))
-                ->when($v['to_date'] ?? null, fn ($q, $d) => $q->whereDate('detected_at', '<=', $d))
+                ->whereBetween('detected_at', [$from, $to])
                 ->groupBy('warehouse_code', 'detection_type');
             if (! empty($v['warehouse'])) {
                 FnsDetectionRows::applyWarehouseFilter($q, trim($v['warehouse']));
@@ -69,7 +69,7 @@ class CameraSummaryController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Camera summary fetched successfully.',
-            'filters' => ['from_date' => $v['from_date'] ?? null, 'to_date' => $v['to_date'] ?? null,
+            'filters' => ['from_date' => $from->toDateTimeString(), 'to_date' => $to->toDateTimeString(),
                 'warehouse' => $v['warehouse'] ?? null, 'source' => $source],
             'data' => [
                 'totals' => $totals,
