@@ -5,6 +5,13 @@
 <h1>Settings (.env)</h1>
 <p class="sub">Values set here are pushed to the workstations' <span class="mono">.env</span> automatically. Order: <b>Global</b> → <b>Warehouse</b> → <b>Workstation</b> (later ones win).</p>
 
+@if(session('skipped'))
+  <div class="banner" role="alert" style="display:block">
+    <b>⚠ {{ count(session('skipped')) }} line(s) were not imported:</b>
+    <ul style="margin:6px 0 0 18px;padding:0">@foreach(session('skipped') as $s)<li class="mono" style="font-size:13px">{{ $s }}</li>@endforeach</ul>
+  </div>
+@endif
+
 <div class="card">
   <form class="row" method="get">
     <a class="btn {{ $scope === 'global' ? 'primary' : '' }}" href="{{ route('wsm.env') }}">🌐 Global (all workstations)</a>
@@ -60,6 +67,31 @@
       <button class="btn primary">+ Add</button>
     </form>
     @if($errRow === 'new')<div class="err-inline">{{ $errors->first('value') }}</div>@endif
+
+    <h2 style="margin-top:20px">Paste or upload .env</h2>
+    <p class="muted" style="margin-top:0">Paste several <span class="mono">KEY=VALUE</span> lines (straight from a .env file) or choose a .env file. Comments and blank lines are ignored; keys that can't be set here are skipped and listed.</p>
+    <form method="post" action="{{ route('wsm.env.save') }}" enctype="multipart/form-data">
+      @csrf<input type="hidden" name="scope" value="{{ $scope }}"><input type="hidden" name="ref" value="{{ $ref }}"><input type="hidden" name="action" value="bulk">
+      <textarea name="bulk" id="bulk" class="mono" rows="6" style="width:100%;box-sizing:border-box" placeholder="POLL_INTERVAL=30&#10;API_TIMEOUT=10&#10;# comments are ignored">{{ old('bulk') }}</textarea>
+      <div class="row" style="margin-top:8px">
+        <input type="file" name="envfile" accept=".env,.txt,text/plain,*/*">
+        <button class="btn primary">⬆ Import all</button>
+      </div>
+      @error('envfile')<div class="err-inline">{{ $message }}</div>@enderror
+    </form>
+    <script>
+      // Pasting several lines into the single KEY box moves them to the bulk box.
+      document.querySelector('input[name=key][list=known]')?.addEventListener('paste', e => {
+        const t = (e.clipboardData || window.clipboardData).getData('text');
+        if (/\n/.test(t.trim()) || /=/.test(t)) {
+          e.preventDefault();
+          const b = document.getElementById('bulk');
+          b.value = (b.value.trim() ? b.value.trim() + '\n' : '') + t.trim();
+          b.focus(); b.scrollIntoView({block: 'center'});
+        }
+      });
+    </script>
+
     <datalist id="known">@foreach(array_merge($ints, $floats) as $k)<option value="{{ $k }}">@endforeach</datalist>
 
     <details style="margin-top:20px">
