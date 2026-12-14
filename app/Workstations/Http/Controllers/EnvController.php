@@ -94,13 +94,11 @@ class EnvController extends Controller
     /** "value" / 'value' → value; unquoted values lose a trailing " # comment". */
     private static function unquote(string $v): string
     {
-        if (strlen($v) >= 2 && ($v[0] === '"' || $v[0] === "'")) {
-            $q = $v[0];
-            $end = strpos($v, $q, 1);
-            if ($end !== false) {
-                $inner = substr($v, 1, $end - 1);
-                return $q === '"' ? str_replace(['\\"', '\\\\'], ['"', '\\'], $inner) : $inner;
-            }
+        if (preg_match('/^"((?:[^"\\\\]|\\\\.)*)"/', $v, $m)) {
+            return preg_replace('/\\\\(["\\\\])/', '$1', $m[1]);
+        }
+        if (preg_match("/^'([^']*)'/", $v, $m)) {
+            return $m[1];
         }
         return trim(preg_replace('/\s+#.*$/', '', $v));
     }
