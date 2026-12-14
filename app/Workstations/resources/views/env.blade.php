@@ -59,52 +59,31 @@
     </table>
     </div>
 
-    <h2 style="margin-top:20px">New setting</h2>
-    <form method="post" action="{{ route('wsm.env.save') }}" class="row">
-      @csrf<input type="hidden" name="scope" value="{{ $scope }}"><input type="hidden" name="ref" value="{{ $ref }}"><input type="hidden" name="row" value="new">
-      <input type="text" name="key" list="known" class="mono" placeholder="KEY_NAME" value="{{ $errRow === 'new' ? old('key') : '' }}" style="text-transform:uppercase;flex:1;min-width:180px" required>
-      <input type="text" name="value" class="mono" placeholder="value" value="{{ $errRow === 'new' ? old('value') : '' }}" style="flex:2;min-width:180px">
-      <button class="btn primary">+ Add</button>
-    </form>
-    @if($errRow === 'new')<div class="err-inline">{{ $errors->first('value') }}</div>@endif
-
-    <h2 style="margin-top:20px">Paste or upload .env</h2>
-    <p class="muted" style="margin-top:0">Paste several <span class="mono">KEY=VALUE</span> lines (straight from a .env file) or choose a .env file. Comments and blank lines are ignored; keys that can't be set here are skipped and listed.</p>
-    <form method="post" action="{{ route('wsm.env.save') }}" enctype="multipart/form-data">
+    <h2 style="margin-top:20px">New setting <span class="muted" id="ns-count" style="font-weight:400;font-size:14px"></span></h2>
+    <p class="muted" style="margin-top:0">Type one key, or paste several <span class="mono">KEY=VALUE</span> lines from a .env into the KEY box (or choose a .env file) — each line becomes its own row. Keys that can't be set are marked and skipped.</p>
+    <form method="post" action="{{ route('wsm.env.save') }}" id="ns-form">
       @csrf<input type="hidden" name="scope" value="{{ $scope }}"><input type="hidden" name="ref" value="{{ $ref }}"><input type="hidden" name="action" value="bulk">
-      <textarea name="bulk" id="bulk" class="mono" rows="6" style="width:100%;box-sizing:border-box" placeholder="POLL_INTERVAL=30&#10;API_TIMEOUT=10&#10;# comments are ignored">{{ old('bulk') }}</textarea>
-      <div class="row" style="margin-top:8px">
-        <input type="file" id="envfile" accept=".env,.txt,text/plain,*/*">
+      <input type="hidden" name="bulk" id="ns-bulk">
+      <div id="ns-rows"></div>
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="btn sm" id="ns-addrow">+ Row</button>
+        <label class="btn sm" style="cursor:pointer">📄 Upload .env<input type="file" id="ns-file" accept=".env,.txt,text/plain,*/*" hidden></label>
+        <span style="flex:1"></span>
+        <button class="btn primary" id="ns-submit">+ Add</button>
       </div>
-
-      <div id="preview" style="display:none;margin-top:14px">
-        <h2 style="margin:0 0 8px">Preview <span class="muted" id="pv-count" style="font-weight:400;font-size:14px"></span></h2>
-        <div style="overflow-x:auto">
-        <table>
-          <thead><tr><th style="width:35%">Key</th><th>Value</th><th style="width:1%"></th></tr></thead>
-          <tbody id="pv-rows"></tbody>
-        </table>
-        </div>
-        <div class="row" style="margin-top:10px">
-          <button type="button" class="btn sm" id="pv-addrow">+ Row</button>
-          <button type="button" class="btn sm" id="pv-clear">Clear</button>
-          <span style="flex:1"></span>
-          <button class="btn primary" id="pv-submit">⬆ Import all</button>
-        </div>
-      </div>
+      @error('envfile')<div class="err-inline">{{ $message }}</div>@enderror
+      @if($errRow === 'new')<div class="err-inline">{{ $errors->first('value') }}</div>@endif
     </form>
     <script>
     (() => {
       const LOCKED = @json(array_values($locked)), INTS = @json(array_values($ints)), FLOATS = @json(array_values($floats));
-      const ta = document.getElementById('bulk'), file = document.getElementById('envfile');
-      const box = document.getElementById('preview'), body = document.getElementById('pv-rows');
-      const form = ta.form;
+      const box = document.getElementById('ns-rows'), file = document.getElementById('ns-file');
 
       function unquote(v) {
-        if (v.length >= 2 && (v[0] === '"' || v[0] === "'")) {
-          const end = v.indexOf(v[0], 1);
-          if (end > 0) { const s = v.slice(1, end); return v[0] === '"' ? s.replace(/\\"/g, '"').replace(/\\\\/g, '\\') : s; }
-        }
+        let m = v.match(/^"((?:[^"\\]|\\.)*)"/);
+        if (m) return m[1].replace(/\\(["\\])/g, '$1');
+        m = v.match(/^'([^']*)'/);
+        if (m) return m[1];
         return v.replace(/\s+#.*$/, '').trim();
       }
       function parse(text) {
@@ -114,8 +93,7 @@
           if (!l || l.startsWith('#')) return;
           l = l.replace(/^export\s+/i, '');
           const i = l.indexOf('=');
-          if (i < 0) out.push({key: l, value: '', bad: 'not KEY=VALUE'});
-          else out.push({key: l.slice(0, i).trim().toUpperCase(), value: unquote(l.slice(i + 1).trim())});
+          out.push(i < 0 ? {key: l.toUpperCase(), value: ''} : {key: l.slice(0, i).trim().toUpperCase(), value: unquote(l.slice(i + 1).trim())});
         });
         return out;
       }
@@ -126,67 +104,74 @@
         if (FLOATS.includes(k) && (v.trim() === '' || isNaN(v))) return 'must be a number';
         return null;
       }
-      const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-      function addRow(r) {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `<td><input type="text" class="mono k" value="${esc(r.key)}" style="width:100%;text-transform:uppercase"><div class="err-inline"></div></td>
-          <td><input type="text" class="mono v" value="${esc(r.value)}" style="width:100%"></td>
-          <td><button type="button" class="btn sm danger" title="Remove">✕</button></td>`;
-        tr.querySelector('button').onclick = () => { tr.remove(); refresh(); };
-        tr.querySelectorAll('input').forEach(i => i.oninput = refresh);
-        body.appendChild(tr);
+      function addRow(r = {key: '', value: ''}, after = null) {
+        const d = document.createElement('div');
+        d.className = 'ns-row';
+        d.style.marginBottom = '8px';
+        d.innerHTML = `<div class="row" style="flex-wrap:nowrap">
+            <input type="text" class="mono k" list="known" placeholder="KEY_NAME" style="text-transform:uppercase;flex:1;min-width:180px">
+            <input type="text" class="mono v" placeholder="value" style="flex:2;min-width:180px">
+            <button type="button" class="btn sm danger" title="Remove">✕</button></div>
+          <div class="err-inline"></div>`;
+        const k = d.querySelector('.k'), v = d.querySelector('.v');
+        k.value = r.key; v.value = r.value;
+        d.querySelector('button').onclick = () => { d.remove(); if (!box.children.length) addRow(); refresh(); };
+        [k, v].forEach(i => i.addEventListener('input', refresh));
+        [k, v].forEach(i => i.addEventListener('paste', e => {
+          const t = (e.clipboardData || window.clipboardData).getData('text');
+          if (!/\n/.test(t.trim()) && !(i === k && t.includes('='))) return; // plain single value: normal paste
+          e.preventDefault();
+          load(t, d);
+        }));
+        after ? after.after(d) : box.appendChild(d);
+        return d;
       }
-      function rows() {
-        return [...body.rows].map(tr => ({tr, key: tr.querySelector('.k').value.trim().toUpperCase(), value: tr.querySelector('.v').value}));
-      }
+      const rows = () => [...box.children].map(d => ({d, key: d.querySelector('.k').value.trim().toUpperCase(), value: d.querySelector('.v').value}));
       function refresh() {
-        const all = rows(); let ok = 0;
-        const last = {}; all.forEach((r, i) => { if (r.key) last[r.key] = i; });
+        const all = rows().filter(r => r.key || r.value.trim());
+        const last = {}; all.forEach((r, i) => last[r.key] = i);
+        let ok = 0;
+        rows().forEach(r => { r.d.querySelector('.err-inline').textContent = ''; r.d.style.background = ''; });
         all.forEach((r, i) => {
           let p = problem(r.key, r.value);
           if (!p && last[r.key] !== i) p = 'duplicate — the later row wins';
-          r.tr.querySelector('.err-inline').textContent = p ? '⚠ ' + p + (p.startsWith('duplicate') ? '' : ' (will be skipped)') : '';
-          r.tr.style.background = p ? 'var(--warn-bg)' : '';
+          else if (p) p += ' (will be skipped)';
+          r.d.querySelector('.err-inline').textContent = p ? '⚠ ' + p : '';
+          r.d.style.background = p ? 'var(--warn-bg)' : '';
           if (!p) ok++;
         });
-        box.style.display = all.length ? '' : 'none';
-        document.getElementById('pv-count').textContent = `— ${ok} will be saved, ${all.length - ok} skipped`;
-        document.getElementById('pv-submit').disabled = ok === 0;
+        document.getElementById('ns-count').textContent = all.length > 1 ? `— ${ok} will be saved, ${all.length - ok} skipped` : '';
+        const btn = document.getElementById('ns-submit');
+        btn.textContent = ok > 1 ? `+ Add ${ok} settings` : '+ Add';
+        btn.disabled = ok === 0;
       }
-      function load(text) {
-        parse(text).forEach(addRow);
-        ta.value = '';
+      // Fill rows from .env text; the row it was pasted into is reused if empty.
+      function load(text, at = null) {
+        const list = parse(text);
+        if (!list.length) return;
+        let cur = at;
+        if (cur && !cur.querySelector('.k').value.trim() && !cur.querySelector('.v').value.trim()) {
+          const f = list.shift();
+          cur.querySelector('.k').value = f.key; cur.querySelector('.v').value = f.value;
+        }
+        // drop trailing blank rows so new ones line up
+        [...box.children].forEach(d => { if (d !== cur && !d.querySelector('.k').value.trim() && !d.querySelector('.v').value.trim()) d.remove(); });
+        list.forEach(r => { cur = addRow(r, cur); });
         refresh();
-        box.scrollIntoView({block: 'nearest'});
       }
-
-      ta.addEventListener('paste', e => {
-        e.preventDefault();
-        load((e.clipboardData || window.clipboardData).getData('text'));
-      });
-      ta.addEventListener('blur', () => { if (ta.value.trim()) load(ta.value); });
       file.addEventListener('change', () => {
         const f = file.files[0]; if (!f) return;
         if (f.size > 512 * 1024) { alert('File is larger than 512 KB.'); file.value = ''; return; }
-        f.text().then(t => { load(t); file.value = ''; });
+        f.text().then(t => { load(t, box.lastElementChild); file.value = ''; });
       });
-      document.getElementById('pv-addrow').onclick = () => { addRow({key: '', value: ''}); refresh(); };
-      document.getElementById('pv-clear').onclick = () => { body.innerHTML = ''; refresh(); };
-
-      // Pasting several lines into the single KEY box sends them to the preview too.
-      document.querySelector('input[name=key][list=known]')?.addEventListener('paste', e => {
-        const t = (e.clipboardData || window.clipboardData).getData('text');
-        if (/\n/.test(t.trim()) || /=/.test(t)) { e.preventDefault(); load(t); }
-      });
-
-      // Send the (possibly edited) preview rows as KEY="value" lines.
-      form.addEventListener('submit', () => {
-        if (ta.value.trim()) parse(ta.value).forEach(addRow);
-        ta.value = rows().filter(r => r.key)
+      document.getElementById('ns-addrow').onclick = () => { addRow().querySelector('.k').focus(); refresh(); };
+      document.getElementById('ns-form').addEventListener('submit', () => {
+        document.getElementById('ns-bulk').value = rows().filter(r => r.key)
           .map(r => `${r.key}="${r.value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join('\n');
       });
 
-      if (ta.value.trim()) load(ta.value);
+      @if($errRow === 'new') addRow(@json(['key' => (string)old('key'), 'value' => (string)old('value')])); @else addRow(); @endif
+      refresh();
     })();
     </script>
 
