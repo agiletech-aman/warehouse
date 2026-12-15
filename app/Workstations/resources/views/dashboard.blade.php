@@ -2,7 +2,7 @@
 @section('title', 'Dashboard')
 @php
   use App\Workstations\Support\Timeline;
-  $badgeText = ['online' => 'Online', 'offline' => 'Offline', 'pending' => 'Pending', 'blocked' => 'Blocked'];
+  $badgeText = $statuses;
 @endphp
 @section('content')
 <div class="row" style="margin-bottom:16px">
@@ -37,13 +37,17 @@
 
 <div class="card">
   <form class="row" method="get" style="margin-bottom:14px">
-    <input type="search" name="q" value="{{ $q }}" placeholder="Search: ID, label, hostname, version…" style="flex:1;min-width:200px">
-    <select name="wh" onchange="this.form.submit()">
-      <option value="">All warehouses</option>
-      @foreach($warehouses as $c)<option value="{{ $c }}" @selected($wh === $c)>{{ $c }}</option>@endforeach
+    <input type="search" name="q" value="{{ $q }}" placeholder="Search: ID, label, warehouse, hostname, version…" style="flex:1;min-width:200px">
+    <select name="status" aria-label="Status" onchange="this.form.submit()">
+      <option value="">All statuses</option>
+      @foreach($statuses as $k => $text)<option value="{{ $k }}" @selected($status === $k)>{{ $text }}</option>@endforeach
+    </select>
+    <select name="seen" aria-label="Last seen" onchange="this.form.submit()">
+      <option value="">Last seen: any time</option>
+      @foreach($seenOptions as $k => $text)<option value="{{ $k }}" @selected($seen === $k)>{{ $text }}</option>@endforeach
     </select>
     <button class="btn">Search</button>
-    @if($q !== '' || $wh !== '')<a class="btn" href="{{ route('wsm.index') }}">Clear</a>@endif
+    @if($q !== '' || $status !== '' || $seen !== '')<a class="btn" href="{{ route('wsm.index') }}">Clear</a>@endif
   </form>
 
   @if($rows->isEmpty())

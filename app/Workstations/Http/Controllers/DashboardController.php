@@ -9,6 +9,29 @@ use Illuminate\Routing\Controller;
 
 class DashboardController extends Controller
 {
+    const STATUSES = ['online' => 'Online', 'offline' => 'Offline', 'pending' => 'Pending', 'blocked' => 'Blocked'];
+
+    /** "Last seen" filter: key => [label, min age in seconds, max age in seconds (null = no limit)]. */
+    const SEEN = [
+        '1h' => ['Within 1 hour', 0, 3600],
+        '24h' => ['Within 24 hours', 0, 86400],
+        '7d' => ['Within 7 days', 0, 604800],
+        'over24h' => ['More than 24 hours ago', 86400, null],
+        'over7d' => ['More than 7 days ago', 604800, null],
+        'over30d' => ['More than 30 days ago', 2592000, null],
+        'never' => ['Never', null, null],
+    ];
+
+    private static function seenMatches(Workstation $w, string $seen): bool
+    {
+        if ($seen === 'never' || !$w->last_seen_at) {
+            return $seen === 'never' && !$w->last_seen_at;
+        }
+        [, $min, $max] = self::SEEN[$seen];
+        $age = $w->last_seen_at->diffInSeconds(now(), true);
+        return $max !== null ? $age <= $max : $age > $min;
+    }
+
     /** Decorates workstation rows with display state used by every page. */
     public static function decorate($rows)
     {
@@ -33,15 +56,18 @@ class DashboardController extends Controller
     public function index(Request $r)
     {
         $all = self::decorate(Workstation::orderBy('warehouse_code')->orderBy('workstation_id')->get());
-        $wh = (string)$r->query('wh', '');
+        // Unknown values are ignored, same as "all".
+        $status = collect(self::STATUSES)->keys()->first(fn($k) => $k === $r->query('status'), '');
+        $seen = collect(self::SEEN)->keys()->first(fn($k) => $k === $r->query('seen'), '');
         $q = trim((string)$r->query('q', ''));
         $rows = $all
-            ->when($wh !== '', fn($c) => $c->where('warehouse_code', $wh))
+            ->when($status !== '', fn($c) => $c->where('badge', $status))
+            ->when($seen !== '', fn($c) => $c->filter(fn($w) => self::seenMatches($w, $seen)))
             ->when($q !== '', fn($c) => $c->filter(fn($w) => str_contains(mb_strtolower(implode(' ', [
                 $w->workstation_id, $w->label, $w->hostname, $w->warehouse_code, $w->current_version])), mb_strtolower($q))));
         return view('workstations::dashboard', [
-            'rows' => $rows, 'wh' => $wh, 'q' => $q,
-            'warehouses' => $all->pluck('warehouse_code')->filter()->unique()->sort()->values(),
+            'rows' => $rows, 'q' => $q, 'status' => $status, 'seen' => $seen,
+            'statuses' => self::STATUSES, 'seenOptions' => array_map(fn($o) => $o[0], self::SEEN),
             'pending' => $all->where('status', 'pending'),
             'latest' => Release::where('is_latest', true)->where('yanked', false)->first(),
             'stats' => ['total' => $all->count(), 'online' => $all->where('badge', 'online')->count(),

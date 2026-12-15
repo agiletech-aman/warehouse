@@ -43,6 +43,25 @@ class AdminPortalTest extends WorkstationTestCase
         $this->admin()->get('/workstations/add')->assertOk()->assertSee('WH1');
     }
 
+    public function test_dashboard_filters_by_status_and_last_seen(): void
+    {
+        $this->approvedWithToken('ws-fresh', ['last_seen_at' => now()]);
+        $this->approvedWithToken('ws-old', ['last_seen_at' => now()->subDays(10)]);
+        $this->approvedWithToken('ws-never', ['last_seen_at' => null]);
+        $ids = fn(string $qs) => $this->admin()->get('/workstations?' . $qs)->assertOk()
+            ->viewData('rows')->pluck('workstation_id')->sort()->values()->all();
+
+        $this->assertSame(['ws-fresh'], $ids('status=online'));
+        $this->assertSame(['ws-never', 'ws-old'], $ids('status=offline'));
+        $this->assertSame(['ws-fresh'], $ids('seen=24h'));
+        $this->assertSame(['ws-old'], $ids('seen=over7d'));
+        $this->assertSame([], $ids('seen=over30d'));
+        $this->assertSame(['ws-never'], $ids('seen=never'));
+        $this->assertSame(['ws-old'], $ids('status=offline&seen=over24h'));
+        $this->assertCount(3, $ids('status=bogus&seen[]=x'));
+        $this->admin()->get('/workstations')->assertDontSee('All warehouses')->assertSee('All statuses');
+    }
+
     public function test_empty_dashboard_explains_next_steps(): void
     {
         $this->admin()->get('/workstations')->assertOk()->assertSee('No workstations connected yet');
