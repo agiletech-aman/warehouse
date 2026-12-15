@@ -75,6 +75,8 @@ class AdminPortalTest extends WorkstationTestCase
         $this->assertSame(['ws-new'], $ids('version=2.0.10&status=online'));
         $this->assertSame(['ws-old'], $ids('version=outdated'));
         $this->assertCount(2, $ids('version=9.9.9'));
+        $get('version=outdated')->assertSee('workstations?status=online"', false)
+            ->assertSee('class="stat on" href="' . route('wsm.index', ['version' => 'outdated']) . '"', false);
     }
 
     public function test_empty_dashboard_explains_next_steps(): void

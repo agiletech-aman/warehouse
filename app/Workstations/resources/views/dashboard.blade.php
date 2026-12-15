@@ -4,6 +4,12 @@
   use App\Workstations\Support\Timeline;
   $badgeText = $statuses;
 @endphp
+@push('head')
+<style>
+a.stat{color:inherit}a.stat:hover{text-decoration:none;border-color:#b9c6de}
+a.stat.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+</style>
+@endpush
 @section('content')
 <div class="row" style="margin-bottom:16px">
   <div>
@@ -29,10 +35,14 @@
 @endif
 
 <div class="stats">
-  <div class="stat"><b>{{ $stats['total'] }}</b><span>Total</span></div>
-  <div class="stat"><b style="color:var(--good)">{{ $stats['online'] }}</b><span>Online</span></div>
-  <div class="stat"><b style="color:var(--bad)">{{ $stats['offline'] }}</b><span>Offline</span></div>
-  <div class="stat"><b style="color:var(--warn)">{{ $stats['outdated'] }}</b><span>Outdated</span></div>
+  @foreach([
+    ['total', 'Total', [], 'var(--ink)', $q === '' && $status === '' && $version === '' && $seen === ''],
+    ['online', 'Online', ['status' => 'online'], 'var(--good)', $status === 'online'],
+    ['offline', 'Offline', ['status' => 'offline'], 'var(--bad)', $status === 'offline'],
+    ['outdated', 'Outdated', ['version' => 'outdated'], 'var(--warn)', $version === 'outdated'],
+  ] as [$key, $text, $params, $color, $on])
+    <a class="stat{{ $on ? ' on' : '' }}" href="{{ route('wsm.index', $params) }}" @if($on) aria-current="true" @endif><b style="color:{{ $color }}">{{ $stats[$key] }}</b><span>{{ $text }}</span></a>
+  @endforeach
 </div>
 
 <div class="card">
