@@ -1,5 +1,14 @@
 @extends('workstations::layout')
 @section('title', 'Add Workstation')
+@push('head')
+<style>
+.combo{position:relative}
+.combo ul{position:absolute;z-index:20;top:calc(100% + 4px);left:0;right:0;max-height:280px;overflow-y:auto;margin:0;padding:4px;list-style:none;
+background:#fff;border:1px solid #cfd6e2;border-radius:8px;box-shadow:0 8px 24px rgba(29,36,51,.14)}
+.combo li{padding:8px 10px;border-radius:6px;cursor:pointer}.combo li.on{background:#eef3ff;color:var(--brand)}
+.combo li.none{color:var(--muted);cursor:default}
+</style>
+@endpush
 @section('content')
 <h1>Add a new workstation</h1>
 <p class="sub">3 simple steps: choose a warehouse → copy the command → run it on the workstation.</p>
@@ -34,7 +43,7 @@
     <div class="grid g2">
       <label class="f"><span>Warehouse</span>
         @if($codes->count())
-          <select name="warehouse_code" required>
+          <select name="warehouse_code" id="wh-select" required>
             <option value="">— choose —</option>
             @foreach($codes as $code => $name)<option value="{{ $code }}" @selected(old('warehouse_code') === $code)>{{ $code }}{{ $name !== $code ? " — $name" : '' }}</option>@endforeach
           </select>
@@ -52,6 +61,79 @@
 </div>
 @endsection
 @push('scripts')
+<script>
+// Type-to-filter warehouse picker. The <select> still submits the value, and is used as is without JavaScript.
+(function () {
+  var sel = document.getElementById('wh-select'); if (!sel) return;
+  var opts = Array.prototype.filter.call(sel.options, function (o) { return o.value; });
+  var box = document.createElement('div'), inp = document.createElement('input'), list = document.createElement('ul');
+  var shown = [], active = -1;
+  box.className = 'combo';
+  inp.type = 'text'; inp.autocomplete = 'off'; inp.placeholder = 'Type warehouse code or name…';
+  inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-autocomplete', 'list');
+  inp.setAttribute('aria-controls', 'wh-list'); inp.setAttribute('aria-expanded', 'false');
+  list.id = 'wh-list'; list.setAttribute('role', 'listbox'); list.hidden = true;
+  box.appendChild(inp); box.appendChild(list);
+  sel.parentNode.insertBefore(box, sel);
+  sel.hidden = true; sel.required = false;
+
+  function check() { inp.setCustomValidity(sel.value ? '' : 'Choose a warehouse from the list.'); }
+  function close() { list.hidden = true; active = -1; inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); }
+  function mark(i) {
+    if (active >= 0) { list.children[active].className = ''; list.children[active].setAttribute('aria-selected', 'false'); }
+    active = i;
+    if (i < 0) { inp.removeAttribute('aria-activedescendant'); return; }
+    var li = list.children[i];
+    li.className = 'on'; li.setAttribute('aria-selected', 'true');
+    inp.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({ block: 'nearest' });
+  }
+  function open(query) {
+    var words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    shown = opts.filter(function (o) {
+      var t = o.text.toLowerCase();
+      return words.every(function (w) { return t.indexOf(w) !== -1; });
+    });
+    list.textContent = ''; active = -1;
+    shown.forEach(function (o, i) {
+      var li = document.createElement('li');
+      li.id = 'wh-opt-' + i; li.textContent = o.text;
+      li.setAttribute('role', 'option'); li.setAttribute('aria-selected', 'false');
+      list.appendChild(li);
+    });
+    if (!shown.length) {
+      var none = document.createElement('li'); none.className = 'none'; none.textContent = 'No warehouse found'; list.appendChild(none);
+    }
+    list.hidden = false; inp.setAttribute('aria-expanded', 'true');
+    mark(shown.length && words.length ? 0 : -1);
+  }
+  function pick(o) { sel.value = o.value; inp.value = o.text; check(); close(); }
+
+  inp.addEventListener('input', function () { sel.value = ''; check(); open(inp.value); });
+  inp.addEventListener('click', function () { if (list.hidden) open(sel.value ? '' : inp.value); });
+  inp.addEventListener('focus', function () { if (sel.value) inp.select(); });
+  inp.addEventListener('blur', close);
+  inp.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (list.hidden) open(sel.value ? '' : inp.value);
+      if (!shown.length) return;
+      var step = e.key === 'ArrowDown' ? 1 : -1;
+      mark(active < 0 ? (step > 0 ? 0 : shown.length - 1) : (active + step + shown.length) % shown.length);
+    } else if (e.key === 'Enter' && !list.hidden) {
+      e.preventDefault(); if (active >= 0) pick(shown[active]);
+    } else if (e.key === 'Escape') { close(); }
+  });
+  list.addEventListener('mousedown', function (e) { e.preventDefault(); });   // keep focus in the input
+  list.addEventListener('click', function (e) {
+    e.preventDefault();   // the surrounding <label> would re-open the list
+    var i = Array.prototype.indexOf.call(list.children, e.target.closest('li'));
+    if (shown[i]) pick(shown[i]);
+  });
+
+  if (sel.value) inp.value = sel.options[sel.selectedIndex].text;
+  check();
+})();
+</script>
 <script>
 (function () {
   var b = document.getElementById('copy'); if (!b) return;
