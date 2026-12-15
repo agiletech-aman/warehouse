@@ -62,6 +62,21 @@ class AdminPortalTest extends WorkstationTestCase
         $this->admin()->get('/workstations')->assertDontSee('All warehouses')->assertSee('All statuses');
     }
 
+    public function test_dashboard_filters_by_version(): void
+    {
+        $this->release('2.0.10', ['is_latest' => true]);
+        $this->approvedWithToken('ws-new', ['current_version' => '2.0.10', 'last_seen_at' => now()]);
+        $this->approvedWithToken('ws-old', ['current_version' => '2.0.9', 'last_seen_at' => now()]);
+        $get = fn(string $qs) => $this->admin()->get('/workstations?' . $qs)->assertOk();
+        $ids = fn(string $qs) => $get($qs)->viewData('rows')->pluck('workstation_id')->sort()->values()->all();
+
+        $this->assertSame(['2.0.10', '2.0.9'], $get('')->viewData('versions')->all());
+        $this->assertSame(['ws-old'], $ids('version=2.0.9'));
+        $this->assertSame(['ws-new'], $ids('version=2.0.10&status=online'));
+        $this->assertSame(['ws-old'], $ids('version=outdated'));
+        $this->assertCount(2, $ids('version=9.9.9'));
+    }
+
     public function test_empty_dashboard_explains_next_steps(): void
     {
         $this->admin()->get('/workstations')->assertOk()->assertSee('No workstations connected yet');

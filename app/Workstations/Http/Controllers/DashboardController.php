@@ -59,14 +59,20 @@ class DashboardController extends Controller
         // Unknown values are ignored, same as "all".
         $status = collect(self::STATUSES)->keys()->first(fn($k) => $k === $r->query('status'), '');
         $seen = collect(self::SEEN)->keys()->first(fn($k) => $k === $r->query('seen'), '');
+        $versions = $all->pluck('current_version')->filter()->unique()
+            ->sort(fn($a, $b) => version_compare($b, $a))->values();
+        $version = $versions->concat(['outdated'])->first(fn($v) => $v === $r->query('version'), '');
         $q = trim((string)$r->query('q', ''));
         $rows = $all
             ->when($status !== '', fn($c) => $c->where('badge', $status))
+            ->when($version === 'outdated', fn($c) => $c->where('vstate', 'outdated'))
+            ->when($version !== '' && $version !== 'outdated', fn($c) => $c->filter(fn($w) => $w->current_version === $version))
             ->when($seen !== '', fn($c) => $c->filter(fn($w) => self::seenMatches($w, $seen)))
             ->when($q !== '', fn($c) => $c->filter(fn($w) => str_contains(mb_strtolower(implode(' ', [
                 $w->workstation_id, $w->label, $w->hostname, $w->warehouse_code, $w->current_version])), mb_strtolower($q))));
         return view('workstations::dashboard', [
             'rows' => $rows, 'q' => $q, 'status' => $status, 'seen' => $seen,
+            'version' => $version, 'versions' => $versions,
             'statuses' => self::STATUSES, 'seenOptions' => array_map(fn($o) => $o[0], self::SEEN),
             'pending' => $all->where('status', 'pending'),
             'latest' => Release::where('is_latest', true)->where('yanked', false)->first(),

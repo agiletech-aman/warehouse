@@ -42,12 +42,17 @@
       <option value="">All statuses</option>
       @foreach($statuses as $k => $text)<option value="{{ $k }}" @selected($status === $k)>{{ $text }}</option>@endforeach
     </select>
+    <select name="version" aria-label="Version" onchange="this.form.submit()">
+      <option value="">All versions</option>
+      <option value="outdated" @selected($version === 'outdated')>Outdated only</option>
+      @foreach($versions as $v)<option value="{{ $v }}" @selected($version === $v)>v{{ $v }}</option>@endforeach
+    </select>
     <select name="seen" aria-label="Last seen" onchange="this.form.submit()">
       <option value="">Last seen: any time</option>
       @foreach($seenOptions as $k => $text)<option value="{{ $k }}" @selected($seen === $k)>{{ $text }}</option>@endforeach
     </select>
     <button class="btn">Search</button>
-    @if($q !== '' || $status !== '' || $seen !== '')<a class="btn" href="{{ route('wsm.index') }}">Clear</a>@endif
+    @if($q !== '' || $status !== '' || $version !== '' || $seen !== '')<a class="btn" href="{{ route('wsm.index') }}">Clear</a>@endif
   </form>
 
   @if($rows->isEmpty())
