@@ -10,7 +10,7 @@
 --good:#1f9d55;--good-bg:#e6f6ec;--bad:#d64545;--bad-bg:#fdecec;--warn:#b7791f;--warn-bg:#fdf4e3;--grey:#5b6474;--grey-bg:#eceff3;--r:10px}
 *{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
 a{color:var(--brand);text-decoration:none}a:hover{text-decoration:underline}
-header.top{background:#16213a;color:#fff;padding:0 20px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+header.top{position:sticky;top:0;z-index:50;background:#16213a;color:#fff;padding:0 20px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 header.top .logo{font-weight:700;padding:14px 0;font-size:16px;color:#fff}
 header.top nav{display:flex;gap:4px;flex-wrap:wrap;flex:1}
 header.top nav a{color:#c8d1e6;padding:8px 12px;border-radius:8px}
