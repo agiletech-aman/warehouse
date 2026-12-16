@@ -6,6 +6,7 @@ use App\Models\DeviceLatestStatus;
 use App\Models\Reading;
 use App\Models\Region;
 use App\Models\Warehouse;
+use App\Support\WarehouseExternalIds;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -83,7 +84,10 @@ class MasterAlertService
             ->whereIn('sensor_device_id', $readings->pluck('sensor_device_id')->filter()->unique()->values())
             ->pluck('status', 'sensor_device_id');
 
-        $data = $readings->map(function ($reading) use ($currentStatuses) {
+        $externalIds = WarehouseExternalIds::forRows($readings);
+
+        $data = $readings->map(function ($reading) use ($currentStatuses, $externalIds) {
+            $ids = $externalIds->find($reading->warehouse_code, $reading->warehouse);
             $location = collect([$reading->godown, $reading->compartment])
                 ->filter(fn ($part) => $part !== null && $part !== '')
                 ->implode(' / ');
@@ -98,6 +102,8 @@ class MasterAlertService
                 'regionCode' => $reading->region_code ?? 'N/A',
                 'warehouse' => $reading->warehouse ?? 'N/A',
                 'warehouseCode' => $reading->warehouse_code ?? 'N/A',
+                'cwcCode' => $ids['cwcCode'] ?? 'N/A',
+                'lynkId' => $ids['lynkId'] ?? 'N/A',
                 'type' => $reading->device_type
                     ? strtoupper((string) $reading->device_type)
                     : 'N/A',
@@ -237,12 +243,15 @@ class MasterAlertService
             fn (Region $region) => strtolower(trim((string) $region->region_name))
         );
 
+        $externalIds = WarehouseExternalIds::forRows($readings);
+
         $data = $readings->map(function (Reading $reading) use (
             $warehousesByCode,
             $warehousesByName,
             $regionsByCode,
             $regionsByName,
-            $currentStatuses
+            $currentStatuses,
+            $externalIds
         ) {
             $warehouse = $warehousesByCode->get(
                 strtoupper(trim((string) $reading->warehouse_code))
@@ -254,6 +263,7 @@ class MasterAlertService
             ) ?? $regionsByName->get(
                 strtolower(trim((string) $reading->region))
             );
+            $ids = $externalIds->find($reading->warehouse_code, $reading->warehouse);
             $hasReading = is_numeric($reading->reading_value);
             $normalizedLevel = Reading::normalizeLevel(
                 $reading->reading_value,
@@ -283,6 +293,8 @@ class MasterAlertService
                 'location' => $reading->warehouse,
                 'regionCode' => $reading->region_code,
                 'warehouseCode' => $reading->warehouse_code,
+                'cwcCode' => $ids['cwcCode'],
+                'lynkId' => $ids['lynkId'],
                 'city' => $warehouse?->city ?: $reading->warehouse,
                 'state' => $reading->region,
                 'pinCode' => null,

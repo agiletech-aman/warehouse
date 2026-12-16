@@ -6,7 +6,9 @@ use App\Models\Alert;
 use App\Models\Reading;
 use App\Models\Region;
 use App\Models\Warehouse;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class MasterAlertApiTest extends TestCase
@@ -363,6 +365,54 @@ class MasterAlertApiTest extends TestCase
                 ->values()
                 ->all()
         );
+    }
+
+    public function test_cwc_code_and_lynk_id_are_sent_in_every_master_alert_response(): void
+    {
+        // These columns exist on the live database but have no migration.
+        foreach (['cwc_code', 'lynk_id'] as $column) {
+            if (! Schema::hasColumn('warehouses', $column)) {
+                Schema::table('warehouses', fn (Blueprint $table) => $column === 'lynk_id'
+                    ? $table->unsignedInteger($column)->nullable()
+                    : $table->string($column, 20)->nullable());
+            }
+        }
+
+        $region = Region::create(['region_code' => 'RE-TEST', 'region_name' => 'Test Region', 'status' => 'active']);
+        $warehouse = Warehouse::create([
+            'region_id' => $region->id,
+            'warehouse_code' => 'WH-034',
+            'warehouse_name' => 'Morena',
+            'manager_name' => 'Manager',
+            'status' => 'active',
+        ]);
+        $warehouse->forceFill(['cwc_code' => 'CWC-77', 'lynk_id' => 909])->save();
+
+        // The agent sends the code without the hyphen; it is still the same warehouse.
+        $reading = $this->createReading('co2', 'severe');
+        $reading->update(['warehouse' => 'Morena', 'warehouse_code' => 'WH034', 'region' => 'Test Region']);
+        $this->createReading('ph3', 'normal', 1)
+            ->update(['warehouse' => 'Unlisted', 'warehouse_code' => 'WH999', 'region' => 'Test Region']);
+
+        $alerts = collect($this->getJson('/api/master-alerts')->assertOk()->json('data'))->keyBy('warehouseCode');
+        $this->assertSame(['CWC-77', 909], [$alerts['WH034']['cwcCode'], $alerts['WH034']['lynkId']]);
+        $this->assertSame([null, null], [$alerts['WH999']['cwcCode'], $alerts['WH999']['lynkId']]);
+
+        $devices = collect($this->getJson('/api/master-alerts/devices')->assertOk()->json('data'))->keyBy('warehouseCode');
+        $this->assertSame(['CWC-77', 909], [$devices['WH034']['cwcCode'], $devices['WH034']['lynkId']]);
+        $this->assertSame(['N/A', 'N/A'], [$devices['WH999']['cwcCode'], $devices['WH999']['lynkId']]);
+
+        foreach (['dashboard', 'cwc-dashboard'] as $endpoint) {
+            $this->getJson("/api/master-alert-summary/{$endpoint}")
+                ->assertOk()
+                ->assertJsonPath('locationWise.MORENA-TEST REGION.cwcCode', 'CWC-77')
+                ->assertJsonPath('locationWise.MORENA-TEST REGION.lynkId', 909)
+                ->assertJsonPath('locationWise.UNLISTED-TEST REGION.lynkId', null);
+        }
+
+        $csv = $this->get('/api/master-alerts/export')->assertOk()->streamedContent();
+        $this->assertStringContainsString('deviceStatus,cwcCode,lynkId', $csv);
+        $this->assertStringContainsString(',CWC-77,909', $csv);
     }
 
     public function test_master_alert_devices_do_not_return_null_values(): void

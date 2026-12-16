@@ -306,7 +306,7 @@ class AlertController extends Controller
             fputcsv($stream, [
                 'id', 'shadName', 'columnName', 'locationName', 'city', 'state',
                 'pinCode', 'deviceValue', 'deviceIp', 'alertType', 'recordTime',
-                'regDate', 'deviceTypeId', 'deviceStatus',
+                'regDate', 'deviceTypeId', 'deviceStatus', 'cwcCode', 'lynkId',
             ]);
 
             foreach ($response['data'] ?? [] as $alert) {
@@ -325,6 +325,8 @@ class AlertController extends Controller
                     $alert['regDate'] ?? '',
                     $alert['deviceTypeId'] ?? '',
                     $alert['deviceStatus'] ?? '',
+                    $alert['cwcCode'] ?? '',
+                    $alert['lynkId'] ?? '',
                 ]);
             }
 
