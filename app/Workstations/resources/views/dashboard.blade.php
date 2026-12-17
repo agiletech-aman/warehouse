@@ -63,6 +63,7 @@ a.stat.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
     </select>
     <button class="btn">Search</button>
     @if($q !== '' || $status !== '' || $version !== '' || $seen !== '')<a class="btn" href="{{ route('wsm.index') }}">Clear</a>@endif
+    <button class="btn" formaction="{{ route('wsm.export') }}" title="Download the filtered list as Excel" @disabled($rows->isEmpty())>⬇ Export</button>
   </form>
 
   @if($rows->isEmpty())

@@ -3,9 +3,10 @@
 namespace App\Workstations\Http\Controllers;
 
 use App\Workstations\Models\{Event, Release, Workstation};
-use App\Workstations\Support\AgentProtocol;
+use App\Workstations\Support\{AgentProtocol, WorkstationsExport};
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Maatwebsite\Excel\Facades\Excel;
 
 class DashboardController extends Controller
 {
@@ -53,7 +54,8 @@ class DashboardController extends Controller
         });
     }
 
-    public function index(Request $r)
+    /** All workstations plus the ones matching the request's filters; shared by the list and its export. */
+    private function filtered(Request $r): array
     {
         $all = self::decorate(Workstation::orderBy('warehouse_code')->orderBy('workstation_id')->get());
         // Unknown values are ignored, same as "all".
@@ -70,9 +72,20 @@ class DashboardController extends Controller
             ->when($seen !== '', fn($c) => $c->filter(fn($w) => self::seenMatches($w, $seen)))
             ->when($q !== '', fn($c) => $c->filter(fn($w) => str_contains(mb_strtolower(implode(' ', [
                 $w->workstation_id, $w->label, $w->hostname, $w->warehouse_code, $w->current_version])), mb_strtolower($q))));
-        return view('workstations::dashboard', [
-            'rows' => $rows, 'q' => $q, 'status' => $status, 'seen' => $seen,
-            'version' => $version, 'versions' => $versions,
+        return compact('all', 'rows', 'q', 'status', 'seen', 'version', 'versions');
+    }
+
+    /** Excel file of exactly the rows the list shows for the same filters. */
+    public function export(Request $r)
+    {
+        return Excel::download(new WorkstationsExport($this->filtered($r)['rows']), 'workstations-' . now()->format('Y-m-d-His') . '.xlsx');
+    }
+
+    public function index(Request $r)
+    {
+        ['all' => $all] = $data = $this->filtered($r);
+        unset($data['all']);
+        return view('workstations::dashboard', $data + [
             'statuses' => self::STATUSES, 'seenOptions' => array_map(fn($o) => $o[0], self::SEEN),
             'pending' => $all->where('status', 'pending'),
             'latest' => Release::where('is_latest', true)->where('yanked', false)->first(),

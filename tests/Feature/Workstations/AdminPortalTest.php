@@ -79,6 +79,29 @@ class AdminPortalTest extends WorkstationTestCase
             ->assertSee('class="stat on" href="' . route('wsm.index', ['version' => 'outdated']) . '"', false);
     }
 
+    public function test_export_downloads_the_filtered_list(): void
+    {
+        $this->get('/workstations/export')->assertRedirect('/workstations/login');
+
+        $this->approvedWithToken('ws-on', ['last_seen_at' => now()]);
+        $this->approvedWithToken('ws-off', ['last_seen_at' => now()->subDays(3), 'hostname' => '=1+1', 'current_version' => '2.0.7',
+            'devices_online' => 0, 'devices_total' => 46]);
+        $this->admin()->get('/workstations')->assertSee('formaction="' . route('wsm.export') . '"', false);
+
+        $file = $this->admin()->get('/workstations/export?status=offline')->assertOk()->assertDownload()->baseResponse->getFile();
+        // The export's value binder is global; read the file back with the normal one.
+        \PhpOffice\PhpSpreadsheet\Cell\Cell::setValueBinder(new \PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder);
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($file->getPathname())->getActiveSheet();
+        $this->assertSame(2, $sheet->getHighestRow());
+        $row = array_combine($sheet->toArray(null, false, false)[0], $sheet->toArray(null, false, false)[1]);
+        $this->assertSame('ws-off', $row['Workstation ID']);
+        $this->assertSame('Offline', $row['Status']);
+        $this->assertSame(0, $row['Devices online']);
+        $this->assertSame(46, $row['Devices total']);
+        $this->assertSame('3 days ago', $row['Last seen (ago)']);
+        $this->assertSame('s', $sheet->getCell('M2')->getDataType());   // hostname stays text, not a formula
+    }
+
     public function test_empty_dashboard_explains_next_steps(): void
     {
         $this->admin()->get('/workstations')->assertOk()->assertSee('No workstations connected yet');

@@ -20,6 +20,7 @@ Route::prefix('workstations')->middleware(['web', PortalGuard::class])->name('ws
 
     Route::middleware(AdminGate::class)->group(function () {
         Route::get('/', [DashboardController::class, 'index'])->name('index');
+        Route::get('export', [DashboardController::class, 'export'])->name('export');
         Route::post('approve-all', [DashboardController::class, 'approveAll'])->name('approve-all');
 
         Route::get('add', [InstallController::class, 'show'])->name('add');
