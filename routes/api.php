@@ -19,8 +19,10 @@ Route::get('/fns/detections', [FnsDetectionController::class, 'index']);
 Route::get('/camera-summary/dashboard', [\App\Http\Controllers\Api\CameraSummaryController::class, 'dashboard']);
 Route::get('/fns/detections/ai', [FnsDetectionController::class, 'aiList']);
 Route::get('/fns/detections02/ai', [FnsDetectionController::class, 'aiList02']);
+Route::get('/fns/detections03/ai', [FnsDetectionController::class, 'aiList03']);
 Route::post('/fns/detections', [FnsDetectionController::class, 'store']);
 Route::post('/fns/detections02', [FnsDetectionController::class, 'store02']);
+Route::post('/fns/detections03', [FnsDetectionController::class, 'store03']);
 
 // Current Normal / Severe / Critical ranges per gas (editable from the dashboard)
 Route::get('/level-thresholds', function () {

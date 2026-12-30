@@ -61,6 +61,7 @@ Route::delete('/fns/detections/locations/{location}', [FnsDetectionController::c
     ->name('fns-detections.locations.destroy');
 Route::get('/fns/detections', [FnsDetectionController::class, 'index'])->name('fns-detections.index');
 Route::get('/fns/detections02/data', [FnsDetectionController::class, 'data02'])->name('fns-detections02.data');
+Route::post('/fns/detections02/copy-to-03', [FnsDetectionController::class, 'copySelectedTo03'])->name('fns-detections02.copy-to-03');
 Route::get('/fns/detections02/export', [FnsDetectionController::class, 'export02'])->name('fns-detections02.export');
 Route::get('/fns/detections02/locations', [FnsDetectionController::class, 'locations02'])->name('fns-detections02.locations');
 Route::get('/fns/detections02/locations/data', [FnsDetectionController::class, 'locationsData02'])->name('fns-detections02.locations.data');

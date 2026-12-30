@@ -189,10 +189,34 @@ class FnsDetectionFiltersTest extends TestCase
                 ->assertSee($export);
         }
 
+        $this->withSession($this->session)->get('/fns/detections02')
+            ->assertSee('fns02CopyTo03')
+            ->assertSee('fns02SelectAll');
+
         $csv = $this->withSession($this->session)->get('/fns/detections02/export')->streamedContent();
 
         $this->assertStringContainsString('Second Table Camera', $csv);
         $this->assertStringNotContainsString('First Table Camera', $csv);
+    }
+
+    public function test_selected_detections_are_copied_from_second_table_to_third_table(): void
+    {
+        $source = FnsDetection02::create($this->attributes('rodent', 'WH-02', '2026-10-05 10:00:00', 'Selected Camera'));
+
+        $this->withSession($this->session)
+            ->postJson('/fns/detections02/copy-to-03', ['ids' => [$source->id]])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('copied', 1);
+
+        $this->assertDatabaseCount('fns_detections_02', 1);
+        $this->assertDatabaseCount('fns_detections_03', 1);
+        $this->assertDatabaseHas('fns_detections_03', [
+            'camera_name' => 'Selected Camera',
+            'detection_type' => 'rodent',
+            'warehouse_code' => 'WH-02',
+        ]);
+        $this->assertDatabaseMissing('fns_detections_03', ['id' => $source->id]);
     }
 
     public function test_third_detection_page_and_data_use_only_the_third_table(): void
@@ -239,6 +263,46 @@ class FnsDetectionFiltersTest extends TestCase
             ->assertJsonPath('recordsTotal', 0)
             ->assertJsonPath('recordsFiltered', 0)
             ->assertJsonCount(0, 'data');
+
+        Http::assertNothingSent();
+    }
+
+    public function test_third_detection_api_stores_fire_smoke_and_rodent_in_its_own_table(): void
+    {
+        config(['fns.push_secret' => 'test-push-secret']);
+
+        foreach (['fire', 'smoke', 'rodent'] as $type) {
+            $this->withHeader('X-Push-Secret', 'test-push-secret')
+                ->postJson('/api/fns/detections03', [
+                    'camera_ip' => '10.0.0.3',
+                    'camera_name' => 'Third API Camera',
+                    'detection_type' => $type,
+                    'confidence' => 0.9,
+                ])
+                ->assertCreated()
+                ->assertJsonPath('data.detection_type', $type);
+        }
+
+        $this->assertDatabaseCount('fns_detections_03', 3);
+        $this->assertDatabaseCount('fns_detections_02', 0);
+
+        config(['fns.history.enabled' => true, 'fns.history.url' => 'http://history.test/alerts']);
+        Http::fake(['history.test/*' => Http::response([
+            'totalPages' => 1,
+            'data' => [[
+                'id' => 1,
+                'camera_ip' => 'stream-1',
+                'camera_name' => 'External History Camera',
+                'alert_type' => "{'Fire': 1}",
+                'alert_date_time' => '2026-10-05 10:30:00',
+            ]],
+        ])]);
+
+        $this->withSession($this->session)
+            ->getJson('/api/fns/detections03/ai?detection_type=rodent')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('data.0.detection_type', 'rodent');
 
         Http::assertNothingSent();
     }

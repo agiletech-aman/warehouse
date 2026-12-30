@@ -21,6 +21,7 @@ return new class extends Migration
                 'smoke',
                 'weapon',
                 'intrusion',
+                'rodent',
             ]);
             $table->double('confidence');
             $table->string('snapshot_path', 500)->nullable();

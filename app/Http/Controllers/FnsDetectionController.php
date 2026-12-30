@@ -15,6 +15,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -48,6 +49,59 @@ class FnsDetectionController extends Controller
     public function data03(Request $request): JsonResponse
     {
         return $this->dataTable($request, FnsDetection03::class, false);
+    }
+
+    public function copySelectedTo03(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:500'],
+            'ids.*' => ['required', 'uuid', 'distinct'],
+        ]);
+
+        $detections = FnsDetection02::query()->whereIn('id', $validated['ids'])->get();
+
+        if ($detections->count() !== count($validated['ids'])) {
+            throw ValidationException::withMessages([
+                'ids' => 'One or more selected detections are no longer available in FNS 02.',
+            ]);
+        }
+
+        $copiedSnapshots = collect();
+
+        try {
+            DB::transaction(function () use ($detections, $copiedSnapshots): void {
+                foreach ($detections as $detection) {
+                    $snapshotPath = $this->duplicateSnapshotFor03($detection->snapshot_path);
+
+                    if ($snapshotPath !== null && $snapshotPath !== $detection->snapshot_path) {
+                        $copiedSnapshots->push($snapshotPath);
+                    }
+
+                    FnsDetection03::create([
+                        'id' => (string) Str::uuid(),
+                        'camera_ip' => $detection->camera_ip,
+                        'camera_name' => $detection->camera_name,
+                        'warehouse_code' => $detection->warehouse_code,
+                        'godown' => $detection->godown,
+                        'compartment' => $detection->compartment,
+                        'detection_type' => $detection->detection_type,
+                        'confidence' => $detection->confidence,
+                        'snapshot_path' => $snapshotPath,
+                        'bounding_box' => $detection->bounding_box,
+                        'detected_at' => $detection->detected_at,
+                    ]);
+                }
+            });
+        } catch (\Throwable $exception) {
+            $this->deleteSnapshots($copiedSnapshots);
+            throw $exception;
+        }
+
+        return response()->json([
+            'success' => true,
+            'copied' => $detections->count(),
+            'message' => $detections->count() . ' detection(s) copied to FNS 03. Originals remain in FNS 02.',
+        ]);
     }
 
     public function export(Request $request): StreamedResponse
@@ -226,6 +280,40 @@ class FnsDetectionController extends Controller
         if ($paths !== []) {
             Storage::disk('public')->delete($paths);
         }
+    }
+
+    private function duplicateSnapshotFor03(?string $snapshotPath): ?string
+    {
+        $snapshotPath = trim((string) $snapshotPath);
+
+        if ($snapshotPath === '') {
+            return null;
+        }
+
+        if (Str::startsWith(strtolower($snapshotPath), ['http://', 'https://'])) {
+            return $snapshotPath;
+        }
+
+        $sourcePath = ltrim($snapshotPath, '/');
+
+        if (Str::startsWith($sourcePath, 'storage/')) {
+            $sourcePath = Str::after($sourcePath, 'storage/');
+        }
+
+        $disk = Storage::disk('public');
+
+        if (! $disk->exists($sourcePath)) {
+            throw new \RuntimeException('A selected detection snapshot could not be found and was not copied.');
+        }
+
+        $extension = pathinfo($sourcePath, PATHINFO_EXTENSION);
+        $targetPath = 'snapshots/fns-detections-03/' . Str::uuid() . ($extension !== '' ? '.' . $extension : '');
+
+        if (! $disk->copy($sourcePath, $targetPath)) {
+            throw new \RuntimeException('A selected detection snapshot could not be copied to FNS 03.');
+        }
+
+        return $targetPath;
     }
 
     /**

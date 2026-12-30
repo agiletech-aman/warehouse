@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\FnsDetection;
 use App\Models\FnsDetection02;
+use App\Models\FnsDetection03;
 use App\Support\FnsDetectionHistory;
 use App\Support\FnsDetectionLocation;
 use App\Support\FnsDetectionRows;
@@ -82,11 +83,16 @@ class FnsDetectionController extends Controller
         return $this->aiRows($request, FnsDetection02::class, ['snapshot_path', 'snapshot_url']);
     }
 
+    public function aiList03(Request $request): JsonResponse
+    {
+        return $this->aiRows($request, FnsDetection03::class, ['snapshot_path', 'snapshot_url'], false);
+    }
+
     /**
-     * @param  class-string<FnsDetection|FnsDetection02>  $model
+     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
      * @param  list<string>  $hiddenKeys  Row keys left out of the response.
      */
-    private function aiRows(Request $request, string $model, array $hiddenKeys = []): JsonResponse
+    private function aiRows(Request $request, string $model, array $hiddenKeys = [], bool $includeHistory = true): JsonResponse
     {
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:255'],
@@ -118,7 +124,9 @@ class FnsDetectionController extends Controller
         ]);
 
         $perPage = (int) ($validated['per_page'] ?? 10);
-        $detections = $this->paginateWithHistory($request, $model, $validated, $perPage);
+        $detections = $includeHistory
+            ? $this->paginateWithHistory($request, $model, $validated, $perPage)
+            : $model::query()->filter($validated)->latest('detected_at')->latest('id')->paginate($perPage)->withQueryString();
 
         return response()->json([
             'success' => true,
@@ -139,7 +147,7 @@ class FnsDetectionController extends Controller
     /**
      * Paginate local detections merged by date with the alerts from the history API.
      *
-     * @param  class-string<FnsDetection|FnsDetection02>  $model
+     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
      * @param  array<string, mixed>  $filters
      */
     private function paginateWithHistory(Request $request, string $model, array $filters, int $perPage): LengthAwarePaginator
@@ -482,109 +490,70 @@ class FnsDetectionController extends Controller
     // }
 
     public function store02(Request $request): JsonResponse
-{
-    // Static Secret Key
-    $secretKey = (string) config('fns.push_secret');
-
-    if ($secretKey === '' || ! hash_equals($secretKey, (string) $request->header('X-Push-Secret'))) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Invalid push secret',
-        ], 403);
+    {
+        return $this->storeAdditionalDetection($request, FnsDetection02::class, 'fns_detections_02');
     }
 
-    $validated = $request->validate([
-        'camera_ip' => [
-            'required',
-            'string',
-            'max:45',
-        ],
-        'camera_name' => [
-            'required',
-            'string',
-            'max:255',
-        ],
-        'warehouse_code' => [
-            'nullable',
-            'string',
-            'max:100',
-        ],
-        'godown' => [
-            'nullable',
-            'string',
-            'max:255',
-        ],
-        'compartment' => [
-            'nullable',
-            'string',
-            'max:255',
-        ],
-        'detection_type' => [
-            'required',
-            Rule::in([
-                'person',
-                'fire',
-                'smoke',
-                'weapon',
-                'intrusion',
-                'rodent',
-            ]),
-        ],
-        'confidence' => [
-            'required',
-            'numeric',
-            'between:0,1',
-        ],
-        'snapshot' => [
-            'nullable',
-        ],
-        'snapshot_base64' => [
-            'nullable',
-            'string',
-        ],
-        'snapshot_path' => [
-            'nullable',
-            'string',
-            'max:500',
-        ],
-        'bounding_box' => [
-            'nullable',
-            'string',
-            'max:100',
-        ],
-        'detected_at' => [
-            'nullable',
-            'date',
-        ],
-    ]);
+    public function store03(Request $request): JsonResponse
+    {
+        return $this->storeAdditionalDetection($request, FnsDetection03::class, 'fns_detections_03');
+    }
 
-    // Priority: multipart upload, Base64 snapshot, then the legacy path field.
-    $snapshotPath = $this->storeSnapshot($request, $validated)
-        ?? ($validated['snapshot_path'] ?? null);
-    $location = FnsDetectionLocation::fromCameraName($validated['camera_name']);
+    /**
+     * @param  class-string<FnsDetection02|FnsDetection03>  $model
+     */
+    private function storeAdditionalDetection(Request $request, string $model, string $table): JsonResponse
+    {
+        $secretKey = (string) config('fns.push_secret');
 
-    $warehouseCode = $validated['warehouse_code'] ?? $this->warehouseCodeForCameraIp($validated['camera_ip'], 'fns_detections_02');
+        if ($secretKey === '' || ! hash_equals($secretKey, (string) $request->header('X-Push-Secret'))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid push secret',
+            ], 403);
+        }
 
-    $detection = FnsDetection02::create([
-        'id' => (string) Str::uuid(),
-        'camera_ip' => $validated['camera_ip'],
-        'camera_name' => $validated['camera_name'],
-        'warehouse_code' => $warehouseCode,
-        'godown' => $location['godown'] ?? ($validated['godown'] ?? null),
-        'compartment' => $location['compartment'] ?? ($validated['compartment'] ?? null),
-        'detection_type' => $validated['detection_type'],
-        'confidence' => $validated['confidence'],
-        'snapshot_path' => $snapshotPath,
-        'bounding_box' => $validated['bounding_box'] ?? null,
-        'detected_at' => $validated['detected_at'] ?? now(),
-    ]);
+        $validated = $request->validate([
+            'camera_ip' => ['required', 'string', 'max:45'],
+            'camera_name' => ['required', 'string', 'max:255'],
+            'warehouse_code' => ['nullable', 'string', 'max:100'],
+            'godown' => ['nullable', 'string', 'max:255'],
+            'compartment' => ['nullable', 'string', 'max:255'],
+            'detection_type' => ['required', Rule::in(['person', 'fire', 'smoke', 'weapon', 'intrusion', 'rodent'])],
+            'confidence' => ['required', 'numeric', 'between:0,1'],
+            'snapshot' => ['nullable'],
+            'snapshot_base64' => ['nullable', 'string'],
+            'snapshot_path' => ['nullable', 'string', 'max:500'],
+            'bounding_box' => ['nullable', 'string', 'max:100'],
+            'detected_at' => ['nullable', 'date'],
+        ]);
 
-    return response()->json([
-        'success' => true,
-        'message' => 'Detection saved successfully.',
-        'data' => $detection,
-    ], 201);
-}
+        $snapshotPath = $this->storeSnapshot($request, $validated)
+            ?? ($validated['snapshot_path'] ?? null);
+        $location = FnsDetectionLocation::fromCameraName($validated['camera_name']);
+        $warehouseCode = $validated['warehouse_code']
+            ?? $this->warehouseCodeForCameraIp($validated['camera_ip'], $table);
+
+        $detection = $model::create([
+            'id' => (string) Str::uuid(),
+            'camera_ip' => $validated['camera_ip'],
+            'camera_name' => $validated['camera_name'],
+            'warehouse_code' => $warehouseCode,
+            'godown' => $location['godown'] ?? ($validated['godown'] ?? null),
+            'compartment' => $location['compartment'] ?? ($validated['compartment'] ?? null),
+            'detection_type' => $validated['detection_type'],
+            'confidence' => $validated['confidence'],
+            'snapshot_path' => $snapshotPath,
+            'bounding_box' => $validated['bounding_box'] ?? null,
+            'detected_at' => $validated['detected_at'] ?? now(),
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Detection saved successfully.',
+            'data' => $detection,
+        ], 201);
+    }
 
 private function warehouseCodeForCameraIp(string $cameraIp, string $table): ?string
 {
