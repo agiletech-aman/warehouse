@@ -482,11 +482,6 @@ class FnsDetectionController extends Controller
     // }
 
     public function store02(Request $request): JsonResponse
-    {
-        return $this->storeDetectionInAdditionalTable($request, FnsDetection02::class, 'fns_detections_02');
-    }
-
-    private function storeDetectionInAdditionalTable(Request $request, string $model, string $table): JsonResponse
 {
     // Static Secret Key
     $secretKey = (string) config('fns.push_secret');
@@ -568,9 +563,9 @@ class FnsDetectionController extends Controller
         ?? ($validated['snapshot_path'] ?? null);
     $location = FnsDetectionLocation::fromCameraName($validated['camera_name']);
 
-    $warehouseCode = $validated['warehouse_code'] ?? $this->warehouseCodeForCameraIp($validated['camera_ip'], $table);
+    $warehouseCode = $validated['warehouse_code'] ?? $this->warehouseCodeForCameraIp($validated['camera_ip'], 'fns_detections_02');
 
-    $detection = $model::create([
+    $detection = FnsDetection02::create([
         'id' => (string) Str::uuid(),
         'camera_ip' => $validated['camera_ip'],
         'camera_name' => $validated['camera_name'],
