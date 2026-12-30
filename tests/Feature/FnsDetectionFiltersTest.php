@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class FnsDetectionFiltersTest extends TestCase
@@ -201,7 +202,12 @@ class FnsDetectionFiltersTest extends TestCase
 
     public function test_selected_detections_are_copied_from_second_table_to_third_table(): void
     {
-        $source = FnsDetection02::create($this->attributes('rodent', 'WH-02', '2026-10-05 10:00:00', 'Selected Camera'));
+        Storage::fake('public');
+        Storage::disk('public')->put('snapshots/source.jpg', 'snapshot');
+
+        $source = FnsDetection02::create([
+            'snapshot_path' => 'snapshots/source.jpg',
+        ] + $this->attributes('fire', 'WH-02', '2026-10-05 10:00:00', 'Selected Camera'));
 
         $this->withSession($this->session)
             ->postJson('/fns/detections02/copy-to-03', ['ids' => [$source->id]])
@@ -213,10 +219,14 @@ class FnsDetectionFiltersTest extends TestCase
         $this->assertDatabaseCount('fns_detections_03', 1);
         $this->assertDatabaseHas('fns_detections_03', [
             'camera_name' => 'Selected Camera',
-            'detection_type' => 'rodent',
+            'detection_type' => 'fire',
             'warehouse_code' => 'WH-02',
         ]);
         $this->assertDatabaseMissing('fns_detections_03', ['id' => $source->id]);
+        $copied = FnsDetection03::firstOrFail();
+        $this->assertNotSame($source->snapshot_path, $copied->snapshot_path);
+        Storage::disk('public')->assertExists($source->snapshot_path);
+        Storage::disk('public')->assertExists($copied->snapshot_path);
     }
 
     public function test_third_detection_page_and_data_use_only_the_third_table(): void
