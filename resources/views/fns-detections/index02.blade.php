@@ -1,14 +1,14 @@
 @extends('layouts.app')
 
-@section('page-title', 'FNS Detections')
+@section('page-title', 'FNS Detections 02')
 
 @section('content')
 <div class="content-shell">
     <div class="card border-0 shadow-sm p-4">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
             <div>
-                <h3 class="mb-1">FNS Detections</h3>
-                <p class="text-muted mb-0">Monitor camera detections across warehouses.</p>
+                <h3 class="mb-1">FNS Detections 02</h3>
+                <p class="text-muted mb-0">Monitor detections stored in the FNS 02 table.</p>
             </div>
             <div class="d-flex flex-wrap gap-2">
                 <a id="fnsDetectionsExport" href="{{ route('fns-detections02.export') }}" class="btn btn-outline-primary rounded-pill px-3">
@@ -23,7 +23,7 @@
         @include('fns-detections.partials.filters')
 
         <div class="table-responsive">
-            <table id="fnsDetectionsTable" class="table table-hover align-middle mb-0 w-100">
+            <table id="fnsDetections02Table" class="table table-hover align-middle mb-0 w-100">
                 <thead>
                     <tr>
                         <th>Name</th>
@@ -100,7 +100,7 @@
                 + '</button>';
         };
 
-        const table = window.initWarehouseDataTable('#fnsDetectionsTable', {
+        const table = window.initWarehouseDataTable('#fnsDetections02Table', {
             processing: true,
             serverSide: true,
             paging: true,
@@ -156,7 +156,7 @@
 
         window.fnsDetectionFilters.bind(table);
 
-        $('#fnsDetectionsTable').on('click', '.js-detection-snapshot', function () {
+        $('#fnsDetections02Table').on('click', '.js-detection-snapshot', function () {
             const modalImage = document.getElementById('detectionSnapshotModalImage');
             modalImage.src = this.getAttribute('data-image-url');
             bootstrap.Modal.getOrCreateInstance(document.getElementById('detectionSnapshotModal')).show();

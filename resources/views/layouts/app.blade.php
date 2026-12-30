@@ -654,7 +654,23 @@
                     <a href="{{ route('fns-detections.index') }}"
                         class="{{ request()->routeIs('fns-detections.*') ? 'active' : '' }}">
                         <span class="icon">📷</span>
-                        <span class="menu-text">FNS Detections</span>
+                        <span class="menu-text">FNS Detections 01</span>
+                    </a>
+                </li>
+
+                <li>
+                    <a href="{{ route('fns-detections02.index') }}"
+                        class="{{ request()->routeIs('fns-detections02.*') ? 'active' : '' }}">
+                        <span class="icon">📷</span>
+                        <span class="menu-text">FNS Detections 02</span>
+                    </a>
+                </li>
+
+                <li>
+                    <a href="{{ route('fns-detections03.index') }}"
+                        class="{{ request()->routeIs('fns-detections03.*') ? 'active' : '' }}">
+                        <span class="icon">📷</span>
+                        <span class="menu-text">FNS Detections 03</span>
                     </a>
                 </li>
 

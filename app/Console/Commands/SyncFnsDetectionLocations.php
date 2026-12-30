@@ -18,7 +18,7 @@ class SyncFnsDetectionLocations extends Command
         $dryRun = (bool) $this->option('dry-run');
         $totalUpdated = 0;
 
-        foreach (['fns_detections', 'fns_detections_02'] as $table) {
+        foreach (['fns_detections', 'fns_detections_02', 'fns_detections_03'] as $table) {
             if (! Schema::hasTable($table)) {
                 continue;
             }

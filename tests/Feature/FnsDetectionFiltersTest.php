@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Admin;
 use App\Models\FnsDetection;
 use App\Models\FnsDetection02;
+use App\Models\FnsDetection03;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,7 @@ class FnsDetectionFiltersTest extends TestCase
 
         config(['fns.history.enabled' => false, 'fns.history.cache_store' => 'array']);
 
-        foreach (['fns_detections', 'fns_detections_02'] as $name) {
+        foreach (['fns_detections', 'fns_detections_02', 'fns_detections_03'] as $name) {
             if (! Schema::hasTable($name)) {
                 Schema::create($name, function (Blueprint $table) {
                     $table->uuid('id')->primary();
@@ -192,6 +193,46 @@ class FnsDetectionFiltersTest extends TestCase
 
         $this->assertStringContainsString('Second Table Camera', $csv);
         $this->assertStringNotContainsString('First Table Camera', $csv);
+    }
+
+    public function test_third_detection_page_and_data_use_only_the_third_table(): void
+    {
+        FnsDetection03::create($this->attributes('fire', 'WH-03', '2026-10-05 10:00:00', 'Third Table Camera'));
+        $this->detection('smoke', 'WH-01', '2026-10-05 10:00:00', 'First Table Camera');
+
+        $this->withSession($this->session)->get('/fns/detections03')
+            ->assertOk()
+            ->assertSee('FNS Detections 03')
+            ->assertSee('fnsDetectionFilters')
+            ->assertSee('fns/detections03/export');
+
+        $this->withSession($this->session)
+            ->getJson('/fns/detections03/data')
+            ->assertOk()
+            ->assertJsonPath('recordsTotal', 1)
+            ->assertJsonPath('data.0.name', 'Third Table Camera');
+
+        $csv = $this->withSession($this->session)->get('/fns/detections03/export')->streamedContent();
+        $this->assertStringContainsString('Third Table Camera', $csv);
+        $this->assertStringNotContainsString('First Table Camera', $csv);
+    }
+
+    public function test_third_detection_api_stores_into_its_own_table(): void
+    {
+        config(['fns.push_secret' => 'test-push-secret']);
+
+        $this->withHeader('X-Push-Secret', 'test-push-secret')
+            ->postJson('/api/fns/detections03', [
+                'camera_ip' => '10.0.0.3',
+                'camera_name' => 'Third API Camera',
+                'detection_type' => 'fire',
+                'confidence' => 0.9,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.camera_name', 'Third API Camera');
+
+        $this->assertDatabaseHas('fns_detections_03', ['camera_name' => 'Third API Camera']);
+        $this->assertDatabaseMissing('fns_detections_02', ['camera_name' => 'Third API Camera']);
     }
 
     /**

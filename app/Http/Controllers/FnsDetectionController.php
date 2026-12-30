@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\FnsDetection;
 use App\Models\FnsDetection02;
+use App\Models\FnsDetection03;
 use App\Support\FnsDetectionHistory;
 use App\Support\FnsDetectionRows;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,6 +30,11 @@ class FnsDetectionController extends Controller
         return view('fns-detections.index02', ['detectionTypes' => FnsDetectionRows::detectionTypes(FnsDetection02::class)]);
     }
 
+    public function index03(): View
+    {
+        return view('fns-detections.index03', ['detectionTypes' => FnsDetectionRows::detectionTypes(FnsDetection03::class)]);
+    }
+
     public function data(Request $request): JsonResponse
     {
         return $this->dataTable($request, FnsDetection::class);
@@ -39,6 +45,11 @@ class FnsDetectionController extends Controller
         return $this->dataTable($request, FnsDetection02::class);
     }
 
+    public function data03(Request $request): JsonResponse
+    {
+        return $this->dataTable($request, FnsDetection03::class);
+    }
+
     public function export(Request $request): StreamedResponse
     {
         return $this->exportCsv($request, FnsDetection::class, 'fns-detections');
@@ -47,6 +58,11 @@ class FnsDetectionController extends Controller
     public function export02(Request $request): StreamedResponse
     {
         return $this->exportCsv($request, FnsDetection02::class, 'fns-detections-02');
+    }
+
+    public function export03(Request $request): StreamedResponse
+    {
+        return $this->exportCsv($request, FnsDetection03::class, 'fns-detections-03');
     }
 
     public function locations(): View
@@ -67,6 +83,15 @@ class FnsDetectionController extends Controller
         ]);
     }
 
+    public function locations03(): View
+    {
+        return view('fns-detections.locations', [
+            'title' => 'FNS Detection Locations (03)',
+            'dataUrl' => route('fns-detections03.locations.data'),
+            'backUrl' => route('fns-detections03.index'),
+        ]);
+    }
+
     public function locationsData(): JsonResponse
     {
         return $this->locationSummary(FnsDetection::class, 'fns-detections.locations.destroy');
@@ -75,6 +100,11 @@ class FnsDetectionController extends Controller
     public function locationsData02(): JsonResponse
     {
         return $this->locationSummary(FnsDetection02::class, 'fns-detections02.locations.destroy');
+    }
+
+    public function locationsData03(): JsonResponse
+    {
+        return $this->locationSummary(FnsDetection03::class, 'fns-detections03.locations.destroy');
     }
 
     public function destroyLocation(string $location): RedirectResponse
@@ -87,10 +117,15 @@ class FnsDetectionController extends Controller
         return $this->deleteLocation(FnsDetection02::class, $location);
     }
 
+    public function destroyLocation03(string $location): RedirectResponse
+    {
+        return $this->deleteLocation(FnsDetection03::class, $location);
+    }
+
     /**
      * Every warehouse that has sent detections, all its godowns / compartments counted together.
      *
-     * @param  class-string<FnsDetection|FnsDetection02>  $model
+     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
      */
     private function locationSummary(string $model, string $destroyRoute): JsonResponse
     {
@@ -109,7 +144,7 @@ class FnsDetectionController extends Controller
      * Delete every stored detection (and its snapshot file) for one warehouse.
      * History API alerts cannot be deleted at the source, so that location is hidden instead.
      *
-     * @param  class-string<FnsDetection|FnsDetection02>  $model
+     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
      */
     private function deleteLocation(string $model, string $location): RedirectResponse
     {
@@ -156,7 +191,7 @@ class FnsDetectionController extends Controller
     }
 
     /**
-     * @param  class-string<FnsDetection|FnsDetection02>  $model
+     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
      * @return Collection<int, array<string, mixed>>
      */
     private function localLocationGroups(string $model): Collection
@@ -190,7 +225,7 @@ class FnsDetectionController extends Controller
     }
 
     /**
-     * @param  class-string<FnsDetection|FnsDetection02>  $model
+     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
      */
     private function dataTable(Request $request, string $model): JsonResponse
     {
@@ -219,7 +254,7 @@ class FnsDetectionController extends Controller
     /**
      * Stream every detection matching the page's filters; the history API makes this too large to hold in memory.
      *
-     * @param  class-string<FnsDetection|FnsDetection02>  $model
+     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
      */
     private function exportCsv(Request $request, string $model, string $fileName): StreamedResponse
     {

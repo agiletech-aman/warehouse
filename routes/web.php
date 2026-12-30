@@ -68,6 +68,14 @@ Route::delete('/fns/detections02/locations/{location}', [FnsDetectionController:
     ->where('location', '[0-9a-f]{40}')
     ->name('fns-detections02.locations.destroy');
 Route::get('/fns/detections02', [FnsDetectionController::class, 'index02'])->name('fns-detections02.index');
+Route::get('/fns/detections03/data', [FnsDetectionController::class, 'data03'])->name('fns-detections03.data');
+Route::get('/fns/detections03/export', [FnsDetectionController::class, 'export03'])->name('fns-detections03.export');
+Route::get('/fns/detections03/locations', [FnsDetectionController::class, 'locations03'])->name('fns-detections03.locations');
+Route::get('/fns/detections03/locations/data', [FnsDetectionController::class, 'locationsData03'])->name('fns-detections03.locations.data');
+Route::delete('/fns/detections03/locations/{location}', [FnsDetectionController::class, 'destroyLocation03'])
+    ->where('location', '[0-9a-f]{40}')
+    ->name('fns-detections03.locations.destroy');
+Route::get('/fns/detections03', [FnsDetectionController::class, 'index03'])->name('fns-detections03.index');
 
 // Reports
 
