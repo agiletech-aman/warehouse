@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\FnsDetection;
 use App\Models\FnsDetection02;
-use App\Models\FnsDetection03;
 use App\Models\Warehouse;
 use App\Support\FnsDetectionRows;
 use Illuminate\Http\JsonResponse;
@@ -16,19 +15,19 @@ use Illuminate\Validation\Rule;
 /**
  * Fire / smoke / rodent counts from the FNS camera detection tables.
  *
- * GET /api/camera-summary/dashboard?warehouse=&source=all|1|02|03   (always the last 24 hours)
+ * GET /api/camera-summary/dashboard?warehouse=&source=all|1|02   (always the last 24 hours)
  */
 class CameraSummaryController extends Controller
 {
     private const TYPES = ['fire', 'smoke', 'rodent'];
 
-    private const TABLES = ['1' => FnsDetection::class, '02' => FnsDetection02::class, '03' => FnsDetection03::class];
+    private const TABLES = ['1' => FnsDetection::class, '02' => FnsDetection02::class];
 
     public function dashboard(Request $request): JsonResponse
     {
         $v = $request->validate([
             'warehouse' => ['nullable', 'string', 'max:255'],
-            'source' => ['nullable', Rule::in(['all', '1', '02', '03'])],
+            'source' => ['nullable', Rule::in(['all', '1', '02'])],
         ]);
 
         // Always the last 24 hours.

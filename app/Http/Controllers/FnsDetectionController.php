@@ -47,7 +47,7 @@ class FnsDetectionController extends Controller
 
     public function data03(Request $request): JsonResponse
     {
-        return $this->dataTable($request, FnsDetection03::class);
+        return $this->dataTable($request, FnsDetection03::class, false);
     }
 
     public function export(Request $request): StreamedResponse
@@ -62,7 +62,7 @@ class FnsDetectionController extends Controller
 
     public function export03(Request $request): StreamedResponse
     {
-        return $this->exportCsv($request, FnsDetection03::class, 'fns-detections-03');
+        return $this->exportCsv($request, FnsDetection03::class, 'fns-detections-03', false);
     }
 
     public function locations(): View
@@ -104,7 +104,7 @@ class FnsDetectionController extends Controller
 
     public function locationsData03(): JsonResponse
     {
-        return $this->locationSummary(FnsDetection03::class, 'fns-detections03.locations.destroy');
+        return $this->locationSummary(FnsDetection03::class, 'fns-detections03.locations.destroy', false);
     }
 
     public function destroyLocation(string $location): RedirectResponse
@@ -119,7 +119,7 @@ class FnsDetectionController extends Controller
 
     public function destroyLocation03(string $location): RedirectResponse
     {
-        return $this->deleteLocation(FnsDetection03::class, $location);
+        return $this->deleteLocation(FnsDetection03::class, $location, false);
     }
 
     /**
@@ -127,9 +127,13 @@ class FnsDetectionController extends Controller
      *
      * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
      */
-    private function locationSummary(string $model, string $destroyRoute): JsonResponse
+    private function locationSummary(string $model, string $destroyRoute, bool $includeHistory = true): JsonResponse
     {
-        $groups = $this->localLocationGroups($model)->concat(FnsDetectionHistory::externalLocationGroups($model));
+        $groups = $this->localLocationGroups($model);
+
+        if ($includeHistory) {
+            $groups = $groups->concat(FnsDetectionHistory::externalLocationGroups($model));
+        }
 
         $locations = FnsDetectionRows::locations($groups)->map(fn (array $location) => $location + [
             'delete_url' => route($destroyRoute, ['location' => $location['key']]),
@@ -146,9 +150,9 @@ class FnsDetectionController extends Controller
      *
      * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
      */
-    private function deleteLocation(string $model, string $location): RedirectResponse
+    private function deleteLocation(string $model, string $location, bool $includeHistory = true): RedirectResponse
     {
-        $external = FnsDetectionHistory::externalLocationGroups($model);
+        $external = $includeHistory ? FnsDetectionHistory::externalLocationGroups($model) : collect();
 
         $resolved = FnsDetectionRows::resolveLocations($this->localLocationGroups($model)->concat($external))
             ->where('key', $location);
@@ -227,7 +231,7 @@ class FnsDetectionController extends Controller
     /**
      * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
      */
-    private function dataTable(Request $request, string $model): JsonResponse
+    private function dataTable(Request $request, string $model, bool $includeHistory = true): JsonResponse
     {
         $draw = (int) $request->query('draw', 1);
         $start = max((int) $request->query('start', 0), 0);
@@ -240,14 +244,27 @@ class FnsDetectionController extends Controller
         $filters = $this->filters($request);
         $query = $model::query()->filter($filters);
 
-        // Detections from the external history API are merged in by date.
-        $slice = FnsDetectionHistory::slice($query, $filters, $start, $length);
+        if ($includeHistory) {
+            $slice = FnsDetectionHistory::slice($query, $filters, $start, $length);
+            $recordsTotal = $model::query()->count() + FnsDetectionHistory::externalTotal($model);
+            $recordsFiltered = $slice['total'];
+            $items = $slice['items'];
+        } else {
+            $recordsTotal = $model::query()->count();
+            $recordsFiltered = (clone $query)->count();
+            $items = (clone $query)
+                ->latest('detected_at')
+                ->latest('id')
+                ->skip($start)
+                ->take($length)
+                ->get();
+        }
 
         return response()->json([
             'draw' => $draw,
-            'recordsTotal' => $model::query()->count() + FnsDetectionHistory::externalTotal($model),
-            'recordsFiltered' => $slice['total'],
-            'data' => FnsDetectionRows::format($slice['items']),
+            'recordsTotal' => $recordsTotal,
+            'recordsFiltered' => $recordsFiltered,
+            'data' => FnsDetectionRows::format($items),
         ]);
     }
 
@@ -256,11 +273,11 @@ class FnsDetectionController extends Controller
      *
      * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
      */
-    private function exportCsv(Request $request, string $model, string $fileName): StreamedResponse
+    private function exportCsv(Request $request, string $model, string $fileName, bool $includeHistory = true): StreamedResponse
     {
         $filters = $this->filters($request);
 
-        return response()->streamDownload(function () use ($model, $filters) {
+        return response()->streamDownload(function () use ($model, $filters, $includeHistory) {
             @set_time_limit(0);
 
             $stream = fopen('php://output', 'w');
@@ -268,7 +285,7 @@ class FnsDetectionController extends Controller
             fwrite($stream, "\xEF\xBB\xBF");
             fputcsv($stream, ['Name', 'Camera IP', 'Warehouse', 'Godown / Compartment', 'Detection', 'Confidence (%)', 'Snapshot URL', 'Bounding Box', 'Detected At']);
 
-            foreach (FnsDetectionHistory::chunks($model::query()->filter($filters), $filters) as $detections) {
+            $writeChunk = function (Collection $detections) use ($stream): void {
                 foreach (FnsDetectionRows::format($detections, false, false) as $row) {
                     fputcsv($stream, array_map($this->csvCell(...), [
                         $row['name'],
@@ -282,6 +299,18 @@ class FnsDetectionController extends Controller
                         $row['detected_at'],
                     ]));
                 }
+            };
+
+            if ($includeHistory) {
+                foreach (FnsDetectionHistory::chunks($model::query()->filter($filters), $filters) as $detections) {
+                    $writeChunk($detections);
+                }
+            } else {
+                $model::query()
+                    ->filter($filters)
+                    ->orderBy('detected_at')
+                    ->orderBy('id')
+                    ->chunk(500, $writeChunk);
             }
 
             fclose($stream);

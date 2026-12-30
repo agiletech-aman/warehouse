@@ -4,7 +4,6 @@ namespace App\Support;
 
 use App\Models\FnsDetection;
 use App\Models\FnsDetection02;
-use App\Models\FnsDetection03;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Client\Pool;
 use Illuminate\Support\Carbon;
@@ -31,9 +30,9 @@ class FnsDetectionHistory
     /**
      * Newest-first slice of local + external detections.
      *
-     * @param  Builder<FnsDetection|FnsDetection02|FnsDetection03>  $query  Local query with filters already applied.
+     * @param  Builder<FnsDetection|FnsDetection02>  $query  Local query with filters already applied.
      * @param  array<string, mixed>  $filters
-     * @return array{items: Collection<int, FnsDetection|FnsDetection02|FnsDetection03>, total: int, local_total: int}
+     * @return array{items: Collection<int, FnsDetection|FnsDetection02>, total: int, local_total: int}
      */
     public static function slice(Builder $query, array $filters, int $offset, int $limit): array
     {
@@ -89,9 +88,9 @@ class FnsDetectionHistory
     /**
      * Every local + external detection, newest first in the same order as slice(), one chunk at a time.
      *
-     * @param  Builder<FnsDetection|FnsDetection02|FnsDetection03>  $query  Local query with filters already applied.
+     * @param  Builder<FnsDetection|FnsDetection02>  $query  Local query with filters already applied.
      * @param  array<string, mixed>  $filters
-     * @return \Generator<int, Collection<int, FnsDetection|FnsDetection02|FnsDetection03>>
+     * @return \Generator<int, Collection<int, FnsDetection|FnsDetection02>>
      */
     public static function chunks(Builder $query, array $filters, int $size = 500): \Generator
     {
@@ -136,7 +135,7 @@ class FnsDetectionHistory
     /**
      * Count of all external detections (unfiltered).
      *
-     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
+     * @param  class-string<FnsDetection|FnsDetection02>  $model
      */
     public static function externalTotal(string $model): int
     {
@@ -152,7 +151,7 @@ class FnsDetectionHistory
     /**
      * External detections grouped per camera and location, in the shape FnsDetectionRows::locations() expects.
      *
-     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
+     * @param  class-string<FnsDetection|FnsDetection02>  $model
      * @return Collection<int, array<string, mixed>>
      */
     public static function externalLocationGroups(string $model): Collection
@@ -180,7 +179,7 @@ class FnsDetectionHistory
      * Hide the given external camera/location groups for one detections table; the history API itself has no delete.
      *
      * @param  Collection<int, array<string, mixed>>  $groups
-     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
+     * @param  class-string<FnsDetection|FnsDetection02>  $model
      */
     public static function hideLocations(Collection $groups, string $model): void
     {
@@ -208,7 +207,7 @@ class FnsDetectionHistory
     }
 
     /**
-     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
+     * @param  class-string<FnsDetection|FnsDetection02>  $model
      * @return array<string, true>
      */
     private static function hiddenLocationKeys(string $model): array
@@ -248,8 +247,8 @@ class FnsDetectionHistory
      * All external detections, filtered and newest first.
      *
      * @param  array<string, mixed>  $filters
-     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
-     * @return Collection<int, FnsDetection|FnsDetection02|FnsDetection03>
+     * @param  class-string<FnsDetection|FnsDetection02>  $model
+     * @return Collection<int, FnsDetection|FnsDetection02>
      */
     public static function externalDetections(array $filters, string $model): Collection
     {
@@ -262,7 +261,7 @@ class FnsDetectionHistory
      * All external alerts as plain arrays, filtered and newest first.
      *
      * @param  array<string, mixed>  $filters
-     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
+     * @param  class-string<FnsDetection|FnsDetection02>  $model
      * @return Collection<int, array<string, mixed>>
      */
     private static function externalAlerts(array $filters, string $model): Collection
@@ -537,9 +536,9 @@ class FnsDetectionHistory
 
     /**
      * @param  array<string, mixed>  $alert
-     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
+     * @param  class-string<FnsDetection|FnsDetection02>  $model
      */
-    private static function toModel(array $alert, string $model): FnsDetection|FnsDetection02|FnsDetection03
+    private static function toModel(array $alert, string $model): FnsDetection|FnsDetection02
     {
         $detection = new $model([
             'id' => 'ext-' . $alert['source_id'],

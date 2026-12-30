@@ -217,22 +217,30 @@ class FnsDetectionFiltersTest extends TestCase
         $this->assertStringNotContainsString('First Table Camera', $csv);
     }
 
-    public function test_third_detection_api_stores_into_its_own_table(): void
+    public function test_third_detection_view_does_not_merge_external_history(): void
     {
-        config(['fns.push_secret' => 'test-push-secret']);
+        config(['fns.history.enabled' => true, 'fns.history.url' => 'http://history.test/alerts']);
+        Http::fake(['history.test/*' => Http::response([
+            'totalPages' => 1,
+            'data' => [[
+                'id' => 1,
+                'camera_ip' => 'stream-1',
+                'camera_name' => 'External History Camera',
+                'location_name' => 'History Depot',
+                'alert_type' => "{'Fire': 1}",
+                'image_path' => null,
+                'alert_date_time' => '2026-10-05 10:30:00',
+            ]],
+        ])]);
 
-        $this->withHeader('X-Push-Secret', 'test-push-secret')
-            ->postJson('/api/fns/detections03', [
-                'camera_ip' => '10.0.0.3',
-                'camera_name' => 'Third API Camera',
-                'detection_type' => 'fire',
-                'confidence' => 0.9,
-            ])
-            ->assertCreated()
-            ->assertJsonPath('data.camera_name', 'Third API Camera');
+        $this->withSession($this->session)
+            ->getJson('/fns/detections03/data')
+            ->assertOk()
+            ->assertJsonPath('recordsTotal', 0)
+            ->assertJsonPath('recordsFiltered', 0)
+            ->assertJsonCount(0, 'data');
 
-        $this->assertDatabaseHas('fns_detections_03', ['camera_name' => 'Third API Camera']);
-        $this->assertDatabaseMissing('fns_detections_02', ['camera_name' => 'Third API Camera']);
+        Http::assertNothingSent();
     }
 
     /**

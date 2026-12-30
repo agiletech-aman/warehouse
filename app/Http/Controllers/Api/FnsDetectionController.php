@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\FnsDetection;
 use App\Models\FnsDetection02;
-use App\Models\FnsDetection03;
 use App\Support\FnsDetectionHistory;
 use App\Support\FnsDetectionLocation;
 use App\Support\FnsDetectionRows;
@@ -83,13 +82,8 @@ class FnsDetectionController extends Controller
         return $this->aiRows($request, FnsDetection02::class, ['snapshot_path', 'snapshot_url']);
     }
 
-    public function aiList03(Request $request): JsonResponse
-    {
-        return $this->aiRows($request, FnsDetection03::class, ['snapshot_path', 'snapshot_url']);
-    }
-
     /**
-     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
+     * @param  class-string<FnsDetection|FnsDetection02>  $model
      * @param  list<string>  $hiddenKeys  Row keys left out of the response.
      */
     private function aiRows(Request $request, string $model, array $hiddenKeys = []): JsonResponse
@@ -145,7 +139,7 @@ class FnsDetectionController extends Controller
     /**
      * Paginate local detections merged by date with the alerts from the history API.
      *
-     * @param  class-string<FnsDetection|FnsDetection02|FnsDetection03>  $model
+     * @param  class-string<FnsDetection|FnsDetection02>  $model
      * @param  array<string, mixed>  $filters
      */
     private function paginateWithHistory(Request $request, string $model, array $filters, int $perPage): LengthAwarePaginator
@@ -490,11 +484,6 @@ class FnsDetectionController extends Controller
     public function store02(Request $request): JsonResponse
     {
         return $this->storeDetectionInAdditionalTable($request, FnsDetection02::class, 'fns_detections_02');
-    }
-
-    public function store03(Request $request): JsonResponse
-    {
-        return $this->storeDetectionInAdditionalTable($request, FnsDetection03::class, 'fns_detections_03');
     }
 
     private function storeDetectionInAdditionalTable(Request $request, string $model, string $table): JsonResponse
